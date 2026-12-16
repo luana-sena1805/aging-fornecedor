@@ -1,5 +1,3 @@
-# ----------------------------- 1. IMPORTS -----------------------------------
-
 import os
 import re
 import json
@@ -14,24 +12,29 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 
-# ----------------------------- 2. CONFIGURACAO -------------------------------
+# configuração
 
-# Nome da pasta no Outlook -> pasta de destino no computador.
+# nome das pastas do out + o caminho final de cada fornecedor
 FORNECEDORES = {
-    "Haidar": (r"C:\Users\320329156\OneDrive - Philips\Documents\teste\Haidar"),
-    "Porto Seco": (r"C:\Users\320329156\OneDrive - Philips\Documents\teste\Porto_Seco"),
-    "Nippon": (r'C:\Users\320329156\OneDrive - Philips\Documents\teste\Nippon')
-    # Adicione os demais fornecedores.
+    "Haidar": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Haidar"),
+    "Porto Seco": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Porto Seco"),
+    "Nippon": (r'C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Nippon'),
+    "Teca": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\TECA"),
+    "Deicmar": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Deicmar"),
+    "DHL": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\DHL\DHL EXPRESS"),
+    "Expeditors": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Expeditors")
 }
 
 
-# Extensoes aceits para download.
-EXTENSOES = (".xlsx", ".xlsm")
+# Extensoes aceitas
+EXTENSOES = (".xlsx", ".xlsm", ".xls", ".xlsb")
+
+# Extensoes que precisam ser convertidas para .xlsx (o openpyxl nao le).
+EXTENSOES_CONVERTER = (".xls", ".xlsb")
 
 
 ARQUIVO_LOG = (
-    r"C:\Users\320329156\OneDrive - Philips\Documents\teste"
-    r"\log_downloads.json"
+    r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\log_fat\log_downloads.json"
 )
 
 
@@ -50,13 +53,13 @@ COLUNAS = {
    "Nippon": {
         'fornecedor': "COMPLEMENTO",
         "cte": "FATURA"
-   },
+   }
 
 }
 
-# Pasta com os TXT do SAP FBL1N (só entram os arquivos sem '-' no nome).
+# Pasta com os TXT do SAP FBL1N
 PASTA_FBL1N = (
-    r"C:\Users\320329156\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documents\One Page Pagamentos\Teste"
+    r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\One Page Pagamentos\Teste"
 )
 
 # Tamanho da fonte do Controle por fornecedor (quem não estiver aqui mantém o original).
@@ -64,25 +67,40 @@ TAMANHO_FONTE = {
     "Porto Seco": 10,
 }
 
-# Status escrito no Controle quando o CT-e é achado nos TXT do FBL1N.
-STATUS_FBL1N = "(!)QUITADO"
+
+STATUS_CLEARING = [
+    ("1000", "ESTORNO"),
+    ("200",  "QUITADO"),   # cobre 2000..., 2002... etc.
+    ("202",  "QUITADO"),
+    ("120",  "QUITADO"),
+
+]
+
+# Clrng doc. vazio = ainda não compensado.
+STATUS_SEM_CLEARING = "POSTADO"
+
+# coloca ! para verificar quais status vieram do fbl1n
+PREFIXO_STATUS_FBL1N = "(!)"
 
 
-# Pasta One Page.
+# Pasta One Page
 PASTA_HISTORICO_ONE_PAGE = (
-    r"C:\Users\320329156\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documents\One Page Pagamentos\Historico"
+    r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\One Page Pagamentos\Historico"
 )
 
 
-#### Configurações one page e controles, dicionario.
-
-# Coluna da One Page com o nome do fornecedor/transportadora.
+# coluna nome fornecedor
 COLUNA_FORNECEDOR_ONE_PAGE = "Q"
-# Como o fornecedor aparece escrito na One Page::::
+
+# Como o fornecedor aparece escrito na One Page:
 NOMES_ONE_PAGE = {
     "Haidar": "Haidar",
     "Porto Seco": "PORTO SECO",
     "Nippon": "NIPPON",
+    "Teca": "TECA",
+    "Deicmar": "DEICMAR",
+    "DHL": "DHL EXPRESS",
+    "Expeditors": "EXPEDITORS"
 }
 
 # One Page, configurações das tabelas, podm ser afetadas por filtros, caso alguém esteja mechend
@@ -98,24 +116,43 @@ LINHA_INICIAL_ONE_PAGE = 2
 # Controle: configuração de cada fornecedor
 CONTROLE = {
     "Haidar": [
-        {"aba": "DESPACHO HS",    "cte": "C", "status": "O", "linha": 3},
-        {"aba": "DESPACHO PH",    "cte": "C", "status": "M", "linha": 3},  
-        {"aba": "TRANSPORTE PH",  "cte": "K", "status": "O", "linha": 3}, 
-        {"aba": "TRANSPORTE HS",  "cte": "M", "status": "P", "linha": 3},  
-        {"aba": "IND PH",         "cte": "K", "status": "L", "linha": 3},
-        {"aba": "IND HS", "cte": "J", "status": "K", "linha": 3}
+        {"aba": "HS TRANSPORTE",  "cte": "M", "status": "P", "linha": 3},
+        {"aba": "PH TRANSPORTE",  "cte": "K", "status": "N", "linha": 3}, 
+        {"aba": "PH DESPACHO",  "cte": "C", "status": "O", "linha": 3},  
+        {"aba": "HS DESPACHO",   "cte": "C", "status": "O", "linha": 3},
+        {"aba": "PH IND", "cte": "J", "status": "L", "linha": 3}
     ],
     "Porto Seco": [
         {"aba": None, "cte": "B", "status": "H", "linha": 3},
     ],
+
     "Nippon": [
         {"aba": None, "cte": ["C", "D"], "status": "G", "linha": 3}
+    ],
+
+    "Teca": [
+        {"aba": None, "cte": "A", "status": "G", "linha": 2}
+    ],
+
+    "Deicmar": [
+        {"aba": None, "cte": "E", "status": "O", "linha": 3}
+    ],
+
+   
+    "DHL": [
+        {"aba": None, "cte": "E", "status": "L", "linha": 2,
+         "ate_ultima_com_conteudo": True}
+    ],
+
+    # J (HAWB) primeiro; se a J estiver vazia, usa a C (Invoice).
+    "Expeditors": [
+        {"aba": None, "cte": ["J", "C"], "status": "M", "linha": 2}
     ]
 
 }
 
 
-# ----------------------------- 3. LOG ----------------------------------------
+# controle log
 
 def carregar_log():
     """Carrega o historico de downloads e Controles."""
@@ -126,9 +163,11 @@ def carregar_log():
     else:
         log = {}
 
+
     log.setdefault("_controles", {})
     log.setdefault("_arquivos", {})
     log.setdefault("_caminhos_controles", {})
+    log.setdefault("_alteracoes", [])
 
     return log
 
@@ -145,7 +184,7 @@ def salvar_log(log):
         json.dump(log, arquivo, ensure_ascii=False, indent=2)
 
 
-# ----------------------------- 4. OUTLOOK ------------------------------------
+# controle outlook
 
 def indexar_pastas(pasta, indice):
 
@@ -166,7 +205,7 @@ def montar_indice(outlook):
     return indice
 
 
-# ----------------------------- 5. ARQUIVOS -----------------------------------
+# pastas e arquivos
 
 def caminho_livre(caminho):
     """Evita sobrescrever um arquivo existente."""
@@ -179,6 +218,32 @@ def caminho_livre(caminho):
         numero += 1
 
     return caminho
+
+
+def converter_xls_para_xlsx(caminho):
+    """Converte um .xls/.xlsb em .xlsx pelo Excel e devolve o novo caminho."""
+
+    if not caminho.lower().endswith(EXTENSOES_CONVERTER):
+        return caminho
+
+    novo = caminho_livre(os.path.splitext(caminho)[0] + ".xlsx")
+
+    excel = win32com.client.DispatchEx("Excel.Application")
+    excel.Visible = False
+    excel.DisplayAlerts = False
+
+    try:
+        wb = excel.Workbooks.Open(os.path.abspath(caminho))
+        wb.SaveAs(os.path.abspath(novo), FileFormat=51)  # 51 = .xlsx
+        wb.Close(False)
+    finally:
+        excel.Quit()
+
+    os.remove(caminho)  # apaga o arquivo baixado
+    
+    print(f"[CONVERTIDO] {caminho} -> {novo}")
+
+    return novo
 
 
 def normalizar_nome(valor):
@@ -209,7 +274,7 @@ def normalizar_cte(valor):
     # Remove espaços internos.
     texto = re.sub(r"\s+", "", texto)
 
-    # NOVO: formato Porto Seco, ex.: NF1-000165647-01
+    
     # Pega só o número do meio e tira os zeros à esquerda -> 165647
     match = re.fullmatch(r"[A-Za-z]+\d*-(\d+)-\d+", texto)
     if match:
@@ -239,7 +304,7 @@ def juntar_planilhas(caminhos, destino, linha_dados):
     wb_base.close()
 
 
-# ----------------------------- 6. PARTE I: DOWNLOAD --------------------------
+# download do arquivo
 
 def baixar_de_pasta(
     pasta,
@@ -350,10 +415,14 @@ def baixar_de_pasta(
             if len(partes) == 1:
                 destino = partes[0]
             else:
+                # Varios anexos: converte cada parte para .xlsx antes de
+                # juntar (o openpyxl nao le .xls/.xlsb).
+                partes = [converter_xls_para_xlsx(p) for p in partes]
+
                 destino = caminho_livre(
                     os.path.join(
                         destino_dir,
-                        f"faturamento_{fornecedor}_{data_hoje}{extensao}"
+                        f"faturamento_{fornecedor}_{data_hoje}.xlsx"
                     )
                 )
                 linha_dados = CONTROLE[fornecedor][0]["linha"]
@@ -369,7 +438,7 @@ def baixar_de_pasta(
     return "sem_planilha", None, None
 
 
-# ----------------------------- 7. PARTE II: CONTROLE -------------------------
+# controle
 
 def copiar_planilha(caminho_origem, destino_dir, fornecedor):
     """Cria uma copia da planilha original com o nome Controle."""
@@ -399,7 +468,7 @@ def copiar_planilha(caminho_origem, destino_dir, fornecedor):
     return caminho_controle
 
 
-# ----------------------------- 8. LOCALIZAR ONE PAGE -------------------------
+# localizando planilha mais recente do onepage
 
 def localizar_one_page():
 
@@ -476,7 +545,7 @@ def localizar_one_page():
     return caminho
 
 
-# ----------------------------- 9. LER STATUS DA ONE PAGE ---------------------
+# lê os status do onepage
 
 
 
@@ -573,12 +642,21 @@ def carregar_status_one_page(caminho_one_page):
         wb.close()
 
 
-# ----------------------------- 9.1 LER TXT DO SAP FBL1N ----------------------
+# lê o txt do sap fbl1n
 
 def chave_fbl1n(valor):
     """Padroniza o CT-e para comparar com o TXT: maiúsculo e sem zeros à esquerda."""
 
-    return normalizar_cte(valor).upper().lstrip("0")
+    texto = normalizar_cte(valor).upper()
+
+    # No FBL1N a Reference vem como 000394154-1: o "-1" é só o sufixo da
+    # nota. Só remove o sufixo quando o que vem antes é numérico, para não
+    # estragar referências como PR-RF-47269.
+    texto = re.sub(r"^(\d+)-\d+$", r"\1", texto)
+
+    # Zeros à esquerda não contam. A comparação é sempre do número inteiro
+    # (dicionário), nunca por trecho: 12637 NÃO casa com 6729212637.
+    return texto.lstrip("0")
 
 
 def listar_txts_fbl1n():
@@ -605,8 +683,51 @@ def listar_txts_fbl1n():
     return sorted(arquivos)
 
 
-def carregar_tokens_fbl1n():
-    """Lê os TXT uma única vez e devolve o conjunto de 'palavras' encontradas."""
+def classificar_clearing(clearing):
+    """Converte o número da coluna Clrng doc. no status do FBL1N."""
+
+    numero = "" if clearing is None else str(clearing).strip()
+
+    if not numero:
+        return STATUS_SEM_CLEARING
+
+    for prefixo, nome in STATUS_CLEARING:
+        if numero.startswith(prefixo):
+            return nome
+
+    return f"CLEARING NÃO MAPEADO ({numero})"
+
+
+def resumir_status_fbl1n(statuses):
+    """Junta os status de uma nota que aparece mais de uma vez no FBL1N.
+
+    Se todas as linhas dão o mesmo status (ex.: 120... e 200... são ambos
+    QUITADO), fica esse status. Se divergem, avisa em vez de escolher um.
+    """
+
+    if len(statuses) == 1:
+        return PREFIXO_STATUS_FBL1N + next(iter(statuses))
+
+    return (
+        PREFIXO_STATUS_FBL1N
+        + "DUPLICADO FBL1N: "
+        + " / ".join(sorted(statuses))
+    )
+
+
+def dividir_linha_fbl1n(linha):
+    """Quebra uma linha do TXT nas colunas separadas por '|'."""
+
+    return [parte.strip() for parte in linha.strip().strip("|").split("|")]
+
+
+def carregar_fbl1n():
+    """Lê os TXT do FBL1N e devolve {referência: {status, ...}}.
+
+    O TXT usa '|' como separador de colunas. A posição das colunas
+    'Reference' e 'Clrng doc.' é descoberta pelo cabeçalho de cada arquivo.
+    A Reference (nota fiscal) é a chave; o status vem só do Clrng doc.
+    """
 
     arquivos = listar_txts_fbl1n()
 
@@ -616,20 +737,63 @@ def carregar_tokens_fbl1n():
             f"{PASTA_FBL1N}"
         )
 
-    padrao = re.compile(r"[0-9A-Z]+")
-    tokens = set()
+    notas = {}
+    linhas_lidas = 0
 
     for caminho in arquivos:
         print(f"[FBL1N] Lendo: {os.path.basename(caminho)}")
 
+        col_ref = None
+        col_clr = None
+
         with open(caminho, "r", encoding="latin-1") as arquivo:
             for linha in arquivo:
-                for token in padrao.findall(linha.upper()):
-                    tokens.add(token.lstrip("0"))
 
-    print(f"[FBL1N] {len(arquivos)} arquivo(s) lido(s).")
+                if "|" not in linha:
+                    continue
 
-    return tokens
+                partes = dividir_linha_fbl1n(linha)
+                nomes = [p.casefold() for p in partes]
+
+                # Linha de cabeçalho: descobre a posição das colunas.
+                if "reference" in nomes and any(n.startswith("clrng") for n in nomes):
+                    col_ref = nomes.index("reference")
+                    col_clr = next(
+                        i for i, n in enumerate(nomes) if n.startswith("clrng")
+                    )
+                    continue
+
+                if col_ref is None or col_ref >= len(partes):
+                    continue
+
+                referencia = partes[col_ref]
+
+                # Ignora linhas separadoras (-----) e linhas sem referência.
+                if not referencia or set(referencia) <= set("-+="):
+                    continue
+
+                clearing = partes[col_clr] if col_clr < len(partes) else ""
+
+                chave = chave_fbl1n(referencia)
+
+                if not chave:
+                    continue
+
+                notas.setdefault(chave, set()).add(classificar_clearing(clearing))
+                linhas_lidas += 1
+
+    if not notas:
+        raise ValueError(
+            "Nenhuma linha com as colunas 'Reference' e 'Clrng doc.' "
+            f"foi encontrada nos TXT de {PASTA_FBL1N}"
+        )
+
+    print(
+        f"[FBL1N] {len(arquivos)} arquivo(s), {linhas_lidas} linha(s), "
+        f"{len(notas)} nota(s) únicas."
+    )
+
+    return notas
 
 
 # ----------------------------- 10. PARTE III: PREENCHER STATUS ---------------
@@ -757,8 +921,11 @@ def estender_filtro(ws, linha_cabecalho, coluna_nova):
         )
 
 
-def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial):
+def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial, ultima_linha=None):
     """Acha ou cria a coluna Observação, copiando o visual da coluna Status."""
+
+    if ultima_linha is None:
+        ultima_linha = ws.max_row
 
     coluna_obs, existia = achar_coluna_observacao(
         ws, linha_cabecalho, coluna_status
@@ -773,7 +940,7 @@ def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial
 
         ws.column_dimensions[get_column_letter(coluna_obs)].width = 45
 
-        for linha in range(linha_inicial, ws.max_row + 1):
+        for linha in range(linha_inicial, ultima_linha + 1):
             ws.cell(row=linha, column=coluna_obs)._style = copy(
                 ws.cell(row=linha, column=coluna_status)._style
             )
@@ -782,7 +949,27 @@ def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial
 
     return coluna_obs, existia
 
-def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
+def ultima_linha_com_conteudo(ws, minimo=1):
+    """Devolve a última linha que realmente tem algum valor.
+
+    O ws.max_row do Excel conta linhas em branco que só têm formatação.
+    Aqui olhamos só as células existentes, o que é rápido mesmo com
+    milhares de linhas vazias.
+    """
+
+    ultima = minimo
+
+    for (linha, _coluna), celula in ws._cells.items():
+        if celula.value is None or str(celula.value).strip() == "":
+            continue
+
+        if linha > ultima:
+            ultima = linha
+
+    return ultima
+
+
+def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None, alteracoes=None):
     """Cruza os CT-es de UMA aba com a One Page (e o FBL1N) e escreve o Status.
 
     - Se a aba já tem coluna Status, usa ela (não cria outra).
@@ -817,6 +1004,17 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
     else:
         linha_inicial = linha_cabecalho + 1
 
+    # Por padrão lê até o fim da aba. Nas configurações com
+    # "ate_ultima_com_conteudo" (DHL), para na última linha preenchida.
+    ultima_linha = ws.max_row
+
+    if config.get("ate_ultima_com_conteudo"):
+        ultima_linha = ultima_linha_com_conteudo(ws, linha_inicial)
+        print(
+            f"    Última linha com conteúdo: {ultima_linha} "
+            f"(o Excel reporta {ws.max_row})"
+        )
+
     coluna_obs = None
     obs_existia = False
 
@@ -828,7 +1026,7 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
     status_vazios = 0
     notas_movidas = 0
 
-    for linha in range(linha_inicial, ws.max_row + 1):
+    for linha in range(linha_inicial, ultima_linha + 1):
 
         candidatos = []
 
@@ -860,7 +1058,8 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
 
             if coluna_obs is None:
                 coluna_obs, obs_existia = preparar_coluna_observacao(
-                    ws, linha_cabecalho, coluna_status, linha_inicial
+                    ws, linha_cabecalho, coluna_status, linha_inicial,
+                    ultima_linha
                 )
 
             texto = f"Status de origem: {nota_origem}"
@@ -886,14 +1085,20 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
         )
 
         if cte_achado is None:
-            achou_fbl1n = any(
-                chave_fbl1n(c) in ctes_fbl1n
-                for c in candidatos
-                if chave_fbl1n(c)
-            )
+            # Não achou na One Page: pesquisa na coluna Reference do FBL1N
+            # e define o status pelo Clrng doc. (ctes_fbl1n é um dict
+            # {referência: {status, ...}}).
+            status_fbl1n = None
 
-            if achou_fbl1n:
-                status = STATUS_FBL1N
+            for c in candidatos:
+                chave = chave_fbl1n(c)
+
+                if chave and chave in ctes_fbl1n:
+                    status_fbl1n = resumir_status_fbl1n(ctes_fbl1n[chave])
+                    break
+
+            if status_fbl1n is not None:
+                status = status_fbl1n
                 no_fbl1n += 1
             else:
                 status = "Não encontrado"
@@ -908,6 +1113,22 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None):
                 status_vazios += 1
             else:
                 encontrados += 1
+
+        # ---- Registra mudança de status (ANTES de gravar o novo) ----
+        if alteracoes is not None:
+
+            antigo = ws.cell(row=linha, column=coluna_status).value
+            antigo_txt = "" if antigo is None else str(antigo).strip()
+            novo_txt = "" if status is None else str(status).strip()
+
+            if antigo_txt != novo_txt:
+                alteracoes.append({
+                    "aba": ws.title,
+                    "linha": linha,
+                    "cte": candidatos[0],
+                    "de": antigo_txt or "(vazio)",
+                    "para": novo_txt or "(vazio)",
+                })
 
         ws.cell(row=linha, column=coluna_status).value = status
 
@@ -939,7 +1160,9 @@ def atualizar_status_controle(
     status_por_cte,
     fornecedor,
     ctes_fbl1n,
-    caminho_original=None
+    caminho_original=None,
+    alteracoes=None
+
 ):
     """Cruza os CT-es de todas as abas do Controle com a One Page e o FBL1N."""
 
@@ -990,7 +1213,9 @@ def atualizar_status_controle(
                 else None
             )
 
-            atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem)
+            atualizar_aba(
+                ws, config, status_por_cte, ctes_fbl1n, ws_origem, alteracoes
+            )
 
             if fornecedor in TAMANHO_FONTE:
                 aplicar_tamanho_fonte(ws, TAMANHO_FONTE[fornecedor])
@@ -1065,7 +1290,7 @@ def main():
     # ============================================================
 
     try:
-        ctes_fbl1n = carregar_tokens_fbl1n()
+        ctes_fbl1n = carregar_fbl1n()
 
     except Exception as erro:
         print(
@@ -1099,6 +1324,8 @@ def main():
         print(f"\n{'=' * 55}")
         print(f"FORNECEDOR: {fornecedor}")
         print(f"{'=' * 55}")
+
+        alteracoes = []
  
         if not destino_dir:
             print(f"[SEM DESTINO] {fornecedor}")
@@ -1147,6 +1374,14 @@ def main():
                 raise FileNotFoundError(
                     f"A planilha original não existe: {caminho_original}"
                 )
+
+            # Se a planilha veio em .xls ou .xlsb, converte para .xlsx
+            # (o openpyxl não lê esses formatos) e atualiza o caminho
+            # registrado no log.
+            if caminho_original.lower().endswith(EXTENSOES_CONVERTER):
+                caminho_original = converter_xls_para_xlsx(caminho_original)
+                log["_arquivos"][chave] = caminho_original
+                salvar_log(log)
  
             if status_download == "novo":
                 print(f"[NOVO DOWNLOAD] {caminho_original}")
@@ -1176,10 +1411,13 @@ def main():
  
             caminho_controle = registro_controle.get("caminho")
  
+            # Um Controle em .xls/.xlsb (de uma rodada anterior com erro)
+            # não pode ser reutilizado: cria-se um novo em .xlsx.
             controle_existe = (
                 mesmo_email
                 and caminho_controle
                 and os.path.isfile(caminho_controle)
+                and not caminho_controle.lower().endswith(EXTENSOES_CONVERTER)
             )
  
             if not controle_existe:
@@ -1231,7 +1469,8 @@ def main():
                status_por_cte.get(fornecedor, {}),
                fornecedor,
                ctes_fbl1n,
-               caminho_original
+               caminho_original,
+               alteracoes if controle_existe else None
                )
  
             # Só chega aqui se a função anterior não lançou erro.
@@ -1249,6 +1488,18 @@ def main():
             erros.append(fornecedor)
  
         finally:
+            data_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            for alt in alteracoes:
+                alt["data"] = data_hora
+                alt["fornecedor"] = fornecedor
+                log["_alteracoes"].append(alt)
+
+                print(
+                    f"[STATUS ALTERADO] {fornecedor} | {alt['aba']} | "
+                    f"{alt['cte']}: {alt['de']} --> {alt['para']}"
+                )
+
             salvar_log(log)
  
     # ============================================================
