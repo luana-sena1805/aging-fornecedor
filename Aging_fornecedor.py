@@ -14,6 +14,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 # configuração
 
+
 # nome das pastas do out + o caminho final de cada fornecedor
 FORNECEDORES = {
     "Haidar": (r"C:\Users\320258253\Philips\SCM Brazil Health Systems_Indicadores de Performance - Documentos\Pagamentos\Pagamentos imp\Pendencias\Haidar"),
@@ -849,7 +850,7 @@ def formatar_como_tabela(ws, linha_cabecalho, coluna_status):
 
 
 def aplicar_tamanho_fonte(ws, tamanho):
-    """Muda só o tamanho da fonte de todas as células da aba, mantendo o resto do estilo."""
+  
 
     for linha in ws.iter_rows():
         for celula in linha:
@@ -859,14 +860,8 @@ def aplicar_tamanho_fonte(ws, tamanho):
 
 
 def achar_coluna_status(ws, config, linha_inicial):
-    """Procura um cabeçalho 'Status' que já exista na aba.
 
-    Olha da linha 1 até a primeira linha de dados configurada. Se achar,
-    prefere a coluna configurada; senão, usa a primeira coluna que tiver
-    o cabeçalho 'Status'.
-
-    Retorna (coluna, linha_do_cabecalho) ou (None, None) se não existir.
-    """
+    # se não existir, cria na ultima coluna disponivel e sem texto
 
     coluna_config = ws[f"{config['status']}1"].column
 
@@ -885,12 +880,6 @@ def achar_coluna_status(ws, config, linha_inicial):
     return None, None
 
 def achar_coluna_observacao(ws, linha_cabecalho, coluna_status):
-    """Procura a coluna 'Observação' no cabeçalho.
-
-    Retorna (coluna, ja_existia). Se não existir, devolve a coluna logo
-    depois da última coluna com cabeçalho (se o Status for a última,
-    vira a coluna ao lado dele).
-    """
 
     ultima = coluna_status
 
@@ -909,7 +898,6 @@ def achar_coluna_observacao(ws, linha_cabecalho, coluna_status):
 
 
 def estender_filtro(ws, linha_cabecalho, coluna_nova):
-    """Inclui a coluna nova na tabela ou no filtro que a aba já tem."""
 
     if ws.tables:
         formatar_como_tabela(ws, linha_cabecalho, coluna_nova)
@@ -922,7 +910,6 @@ def estender_filtro(ws, linha_cabecalho, coluna_nova):
 
 
 def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial, ultima_linha=None):
-    """Acha ou cria a coluna Observação, copiando o visual da coluna Status."""
 
     if ultima_linha is None:
         ultima_linha = ws.max_row
@@ -950,12 +937,6 @@ def preparar_coluna_observacao(ws, linha_cabecalho, coluna_status, linha_inicial
     return coluna_obs, existia
 
 def ultima_linha_com_conteudo(ws, minimo=1):
-    """Devolve a última linha que realmente tem algum valor.
-
-    O ws.max_row do Excel conta linhas em branco que só têm formatação.
-    Aqui olhamos só as células existentes, o que é rápido mesmo com
-    milhares de linhas vazias.
-    """
 
     ultima = minimo
 
@@ -970,12 +951,8 @@ def ultima_linha_com_conteudo(ws, minimo=1):
 
 
 def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None, alteracoes=None):
-    """Cruza os CT-es de UMA aba com a One Page (e o FBL1N) e escreve o Status.
 
-    - Se a aba já tem coluna Status, usa ela (não cria outra).
-    - Se a planilha ORIGINAL tinha uma anotação na coluna Status, a anotação
-      vai para a coluna Observação e o status calculado entra no lugar.
-    """
+    # se a linha já tiver uma anotação, manda para coluna status
 
     linha_inicial = config["linha"]
 
@@ -1040,9 +1017,7 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None, altera
             sem_cte += 1
             continue
 
-        # ---- Anotação de origem (lida da planilha ORIGINAL baixada) ----
-        # Comparar com o original evita confundir anotação com um status
-        # que o próprio script escreveu em execuções anteriores.
+
         nota_origem = ""
 
         if ws_origem is not None and not criou_coluna:
@@ -1085,9 +1060,7 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None, altera
         )
 
         if cte_achado is None:
-            # Não achou na One Page: pesquisa na coluna Reference do FBL1N
-            # e define o status pelo Clrng doc. (ctes_fbl1n é um dict
-            # {referência: {status, ...}}).
+
             status_fbl1n = None
 
             for c in candidatos:
@@ -1132,8 +1105,7 @@ def atualizar_aba(ws, config, status_por_cte, ctes_fbl1n, ws_origem=None, altera
 
         ws.cell(row=linha, column=coluna_status).value = status
 
-    # Só formata como tabela se a coluna Status foi criada agora e a aba
-    # ainda não tem filtro próprio.
+
     if criou_coluna and not ws.auto_filter.ref:
         formatar_como_tabela(ws, linha_cabecalho, coluna_status)
 
@@ -1237,7 +1209,7 @@ def atualizar_status_controle(
             wb_origem.close()
 
 
-# ----------------------------- 11. PROGRAMA PRINCIPAL ------------------------
+# main
 
 def main():
  
@@ -1251,9 +1223,7 @@ def main():
     log.setdefault("_arquivos", {})
     log.setdefault("_caminhos_controles", {})
  
-    # ============================================================
     # PARTE I: LOCALIZAR E LER A ONE PAGE
-    # ============================================================
  
     try:
         caminho_one_page = localizar_one_page()
@@ -1262,8 +1232,7 @@ def main():
             caminho_one_page
         )
  
-        # O dicionário externo nunca fica vazio (tem uma chave por
-        # fornecedor), então checa os dicionários internos.
+
         if not any(status_por_cte.values()):
             raise ValueError(
                 "A One Page foi localizada, mas nenhum CT-e foi carregado."
@@ -1285,9 +1254,7 @@ def main():
         )
         return []
 
-    # ============================================================
     # PARTE I-B: LER OS TXT DO SAP FBL1N
-    # ============================================================
 
     try:
         ctes_fbl1n = carregar_fbl1n()
@@ -1302,9 +1269,7 @@ def main():
         )
         return []
  
-    # ============================================================
     # PARTE II: CONTADORES DA EXECUÇÃO
-    # ============================================================
 
     novos_downloads = []
     ja_baixados = []
@@ -1315,9 +1280,7 @@ def main():
     sem_destino = []
     erros = []
  
-    # ============================================================
     # PARTE III: PROCESSAR CADA FORNECEDOR
-    # ============================================================
  
     for fornecedor, destino_dir in FORNECEDORES.items():
  
@@ -1343,9 +1306,7 @@ def main():
             continue
  
         try:
-            # ----------------------------------------------------
             # ETAPA 1: BAIXAR OU RECUPERAR A PLANILHA ORIGINAL
-            # ----------------------------------------------------
  
             status_download, caminho_original, chave = baixar_de_pasta(
                 pasta,
@@ -1375,9 +1336,6 @@ def main():
                     f"A planilha original não existe: {caminho_original}"
                 )
 
-            # Se a planilha veio em .xls ou .xlsb, converte para .xlsx
-            # (o openpyxl não lê esses formatos) e atualiza o caminho
-            # registrado no log.
             if caminho_original.lower().endswith(EXTENSOES_CONVERTER):
                 caminho_original = converter_xls_para_xlsx(caminho_original)
                 log["_arquivos"][chave] = caminho_original
@@ -1390,9 +1348,7 @@ def main():
                 print(f"[DOWNLOAD REUTILIZADO] {caminho_original}")
                 ja_baixados.append(fornecedor)
  
-            # ----------------------------------------------------
             # ETAPA 2: LOCALIZAR OU CRIAR A CÓPIA DO CONTROLE
-            # ----------------------------------------------------
  
             registro_controle = log["_caminhos_controles"].get(
                 fornecedor, {}
@@ -1454,9 +1410,7 @@ def main():
                     f"{caminho_controle}"
                 )
  
-            # ----------------------------------------------------
             # ETAPA 3: CRUZAR OS CT-ES E PREENCHER O STATUS
-            # ----------------------------------------------------
  
             print(
                 f"[CRUZAMENTO] Iniciando para {fornecedor}..."
@@ -1502,9 +1456,7 @@ def main():
 
             salvar_log(log)
  
-    # ============================================================
     # PARTE IV: RESUMO FINAL
-    # ============================================================
  
     print("\n" + "=" * 55)
     print("RESUMO DA AUTOMAÇÃO")
